@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PowerHub — Node Editor</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Syne:wght@700;800&display=swap');
+
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#080c10;--surface:#0e1419;--surface2:#131c24;--border:#1e2d3d;--border2:#243447;
+  --text:#c9d1d9;--muted:#4a6278;--muted2:#2e4050;
+  --blue:#58a6ff;--cyan:#39d0d8;--green:#3fb950;--yellow:#d29922;
+  --orange:#f78166;--purple:#bc8cff;--pink:#ff7eb6;--red:#f85149;--teal:#2ea6a6;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:'JetBrains Mono',monospace;color:var(--text);}
+
+/* ── TOOLBAR ── */
+#toolbar{
+  position:fixed;top:0;left:0;right:0;height:48px;
+  background:rgba(14,20,25,0.95);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:0;z-index:1000;
+  backdrop-filter:blur(12px);padding:0 16px;
+}
+#toolbar .logo{font-family:'Syne',sans-serif;font-size:16px;font-weight:800;color:#fff;margin-right:20px;letter-spacing:-0.5px;}
+#toolbar .logo span{color:var(--cyan);}
+.sep{width:1px;height:24px;background:var(--border);margin:0 10px;}
+.tool-btn{
+  display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:6px;
+  border:1px solid transparent;font-size:11px;font-family:'JetBrains Mono',monospace;
+  font-weight:500;cursor:pointer;transition:all 0.15s;color:var(--muted);background:transparent;
+  letter-spacing:0.5px;
+}
+.tool-btn:hover{color:var(--text);background:rgba(255,255,255,0.05);border-color:var(--border);}
+.tool-btn.active{color:var(--cyan);background:rgba(57,208,216,0.1);border-color:rgba(57,208,216,0.3);}
+.tool-btn .icon{font-size:14px;}
+.toolbar-right{margin-left:auto;display:flex;align-items:center;gap:8px;}
+.kbd{
+  padding:2px 6px;border-radius:3px;font-size:9px;
+  background:var(--surface2);border:1px solid var(--border);color:var(--muted);
+}
+
+/* ── SIDE PANEL ── */
+#side-panel{
+  position:fixed;top:48px;left:0;width:220px;bottom:0;
+  background:rgba(14,20,25,0.97);border-right:1px solid var(--border);
+  z-index:900;overflow-y:auto;padding:12px 8px;
+}
+.panel-section{margin-bottom:16px;}
+.panel-title{font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);padding:0 6px 8px;border-bottom:1px solid var(--border);margin-bottom:8px;}
+.color-row{display:flex;flex-wrap:wrap;gap:5px;padding:0 2px;}
+.color-chip{
+  width:28px;height:28px;border-radius:5px;cursor:pointer;border:2px solid transparent;
+  transition:all 0.15s;display:flex;align-items:center;justify-content:center;
+}
+.color-chip:hover,.color-chip.active{border-color:#fff;transform:scale(1.1);}
+.type-list{display:flex;flex-direction:column;gap:4px;}
+.type-item{
+  padding:6px 10px;border-radius:5px;font-size:10px;cursor:pointer;
+  border:1px solid var(--border);background:var(--surface2);color:var(--muted);
+  transition:all 0.12s;display:flex;align-items:center;gap:8px;
+}
+.type-item:hover{color:var(--text);border-color:var(--border2);}
+.type-item.active{color:var(--cyan);border-color:rgba(57,208,216,0.4);background:rgba(57,208,216,0.06);}
+.type-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+
+/* ── CANVAS ── */
+#canvas-wrap{position:fixed;top:48px;left:220px;right:0;bottom:0;overflow:hidden;cursor:default;}
+#canvas{position:absolute;top:0;left:0;width:8000px;height:8000px;transform-origin:0 0;}
+#svg-layer{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;}
+#svg-layer.drawing{pointer-events:all;cursor:crosshair;}
+
+/* ── NODE ── */
+.node{
+  position:absolute;min-width:140px;
+  border-radius:8px;border:1px solid var(--border2);
+  background:var(--surface);
+  font-size:11px;font-family:'JetBrains Mono',monospace;
+  user-select:none;cursor:grab;
+  transition:box-shadow 0.15s,border-color 0.15s;
+  box-shadow:0 2px 12px rgba(0,0,0,0.4);
+}
+.node:active{cursor:grabbing;}
+.node.selected{border-color:var(--cyan)!important;box-shadow:0 0 0 2px rgba(57,208,216,0.25),0 4px 20px rgba(0,0,0,0.5);}
+.node.connect-mode{cursor:crosshair;}
+.node-header{
+  padding:8px 10px 7px;border-radius:7px 7px 0 0;
+  display:flex;align-items:center;gap:7px;
+  border-bottom:1px solid rgba(255,255,255,0.05);
+}
+.node-color-bar{width:3px;height:16px;border-radius:2px;flex-shrink:0;}
+.node-label{
+  font-size:11px;font-weight:600;flex:1;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;outline:none;
+}
+.node-label:focus{background:rgba(255,255,255,0.05);border-radius:3px;padding:0 3px;margin:0 -3px;}
+.node-type-badge{
+  font-size:8px;padding:1px 5px;border-radius:3px;
+  font-weight:600;letter-spacing:0.5px;flex-shrink:0;
+}
+.node-body{padding:8px 10px;display:flex;flex-direction:column;gap:4px;}
+.node-sub{
+  font-size:9px;color:var(--muted);padding:3px 6px;border-radius:3px;
+  background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);
+  cursor:text;outline:none;
+}
+.node-sub:focus{background:rgba(255,255,255,0.07);color:var(--text);}
+.node-sub:empty:before{content:attr(data-placeholder);color:var(--muted2);}
+.node-actions{
+  display:none;position:absolute;top:4px;right:6px;
+  gap:4px;align-items:center;
+}
+.node:hover .node-actions,.node.selected .node-actions{display:flex;}
+.node-btn{
+  width:18px;height:18px;border-radius:3px;border:none;
+  background:rgba(255,255,255,0.07);color:var(--muted);
+  cursor:pointer;font-size:10px;display:flex;align-items:center;justify-content:center;
+  transition:all 0.1s;
+}
+.node-btn:hover{background:rgba(255,255,255,0.15);color:var(--text);}
+.node-btn.del:hover{background:rgba(248,81,73,0.2);color:var(--red);}
+
+/* ── PORT (connection handle) ── */
+.port{
+  width:10px;height:10px;border-radius:50%;
+  border:2px solid var(--muted);background:var(--surface);
+  position:absolute;cursor:crosshair;transition:all 0.15s;z-index:10;
+}
+.port:hover{border-color:var(--cyan);background:var(--cyan);transform:scale(1.3);}
+.port.out{right:-6px;top:50%;transform:translateY(-50%);}
+.port.in{left:-6px;top:50%;transform:translateY(-50%);}
+.port.out:hover{transform:translateY(-50%) scale(1.3);}
+.port.in:hover{transform:translateY(-50%) scale(1.3);}
+
+/* ── CONTEXT MENU ── */
+#ctx-menu{
+  position:fixed;z-index:2000;background:var(--surface);
+  border:1px solid var(--border2);border-radius:8px;
+  padding:6px;min-width:160px;box-shadow:0 8px 30px rgba(0,0,0,0.5);
+  display:none;
+}
+.ctx-item{
+  padding:7px 12px;border-radius:5px;font-size:11px;cursor:pointer;
+  display:flex;align-items:center;gap:8px;color:var(--muted);transition:all 0.1s;
+}
+.ctx-item:hover{background:var(--surface2);color:var(--text);}
+.ctx-item.danger:hover{background:rgba(248,81,73,0.1);color:var(--red);}
+.ctx-sep{height:1px;background:var(--border);margin:4px 0;}
+
+/* ── MINI MAP ── */
+#minimap{
+  position:fixed;bottom:20px;right:20px;
+  width:160px;height:100px;background:rgba(14,20,25,0.9);
+  border:1px solid var(--border);border-radius:8px;overflow:hidden;z-index:900;
+}
+#minimap canvas{width:100%;height:100%;}
+
+/* ── STATUS BAR ── */
+#statusbar{
+  position:fixed;bottom:0;left:220px;right:0;height:24px;
+  background:rgba(14,20,25,0.9);border-top:1px solid var(--border);
+  display:flex;align-items:center;padding:0 12px;gap:16px;z-index:900;
+  font-size:9px;color:var(--muted);letter-spacing:1px;
+}
+#statusbar span{display:flex;align-items:center;gap:5px;}
+
+/* ── GRID BG ── */
+#canvas{
+  background-image:
+    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+  background-size:40px 40px;
+  background-position:0 0;
+}
+
+/* ── EDGE LABEL ── */
+.edge-label-wrap{
+  position:absolute;pointer-events:all;cursor:pointer;
+}
+.edge-label{
+  font-size:9px;color:var(--muted);background:var(--surface);
+  border:1px solid var(--border);border-radius:3px;padding:1px 5px;
+  white-space:nowrap;outline:none;
+  transition:all 0.1s;
+}
+.edge-label:hover,.edge-label:focus{color:var(--text);border-color:var(--border2);}
+
+/* scrollbar */
+#side-panel::-webkit-scrollbar{width:4px;}
+#side-panel::-webkit-scrollbar-track{background:transparent;}
+#side-panel::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+</style>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div id="toolbar">
+  <div class="logo">Power<span>Hub</span></div>
+  <div class="sep"></div>
+  <button class="tool-btn active" id="btn-select" onclick="setTool('select')" title="Select (V)">
+    <span class="icon">↖</span> Select <span class="kbd">V</span>
+  </button>
+  <button class="tool-btn" id="btn-connect" onclick="setTool('connect')" title="Connect (C)">
+    <span class="icon">⤳</span> Connect <span class="kbd">C</span>
+  </button>
+  <button class="tool-btn" id="btn-add" onclick="addNodeAtCenter()" title="Add Node (N)">
+    <span class="icon">＋</span> Add Node <span class="kbd">N</span>
+  </button>
+  <div class="sep"></div>
+  <button class="tool-btn" onclick="deleteSelected()" title="Delete selected">
+    <span class="icon">⌫</span> Delete <span class="kbd">Del</span>
+  </button>
+  <button class="tool-btn" onclick="duplicateSelected()" title="Duplicate (D)">
+    <span class="icon">⧉</span> Duplicate <span class="kbd">D</span>
+  </button>
+  <div class="sep"></div>
+  <button class="tool-btn" onclick="zoomIn()"><span class="icon">＋</span> Zoom In</button>
+  <button class="tool-btn" onclick="zoomOut()"><span class="icon">－</span> Zoom Out</button>
+  <button class="tool-btn" onclick="fitView()"><span class="icon">⊡</span> Fit</button>
+  <div class="toolbar-right">
+    <button class="tool-btn" onclick="exportJSON()"><span class="icon">↓</span> Export JSON</button>
+    <button class="tool-btn" onclick="importJSON()"><span class="icon">↑</span> Import JSON</button>
+    <button class="tool-btn" style="color:var(--cyan)" onclick="clearAll()">Reset</button>
+  </div>
+</div>
+
+<!-- SIDE PANEL -->
+<div id="side-panel">
+  <div class="panel-section">
+    <div class="panel-title">Node Color</div>
+    <div class="color-row">
+      <div class="color-chip active" data-color="blue" style="background:rgba(88,166,255,0.2);border-color:rgba(88,166,255,0.5);" onclick="setColor('blue',this)" title="Blue"></div>
+      <div class="color-chip" data-color="cyan" style="background:rgba(57,208,216,0.2);border-color:rgba(57,208,216,0.5);" onclick="setColor('cyan',this)" title="Cyan"></div>
+      <div class="color-chip" data-color="green" style="background:rgba(63,185,80,0.2);border-color:rgba(63,185,80,0.5);" onclick="setColor('green',this)" title="Green"></div>
+      <div class="color-chip" data-color="yellow" style="background:rgba(210,153,34,0.2);border-color:rgba(210,153,34,0.5);" onclick="setColor('yellow',this)" title="Yellow"></div>
+      <div class="color-chip" data-color="orange" style="background:rgba(247,129,102,0.2);border-color:rgba(247,129,102,0.5);" onclick="setColor('orange',this)" title="Orange"></div>
+      <div class="color-chip" data-color="purple" style="background:rgba(188,140,255,0.2);border-color:rgba(188,140,255,0.5);" onclick="setColor('purple',this)" title="Purple"></div>
+      <div class="color-chip" data-color="red" style="background:rgba(248,81,73,0.2);border-color:rgba(248,81,73,0.5);" onclick="setColor('red',this)" title="Red"></div>
+      <div class="color-chip" data-color="teal" style="background:rgba(46,166,166,0.2);border-color:rgba(46,166,166,0.5);" onclick="setColor('teal',this)" title="Teal"></div>
+      <div class="color-chip" data-color="ghost" style="background:rgba(74,98,120,0.2);border-color:rgba(74,98,120,0.5);" onclick="setColor('ghost',this)" title="Ghost"></div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="panel-title">Node Type</div>
+    <div class="type-list">
+      <div class="type-item active" data-type="module" onclick="setType('module',this)">
+        <div class="type-dot" style="background:var(--blue)"></div> Module
+      </div>
+      <div class="type-item" data-type="event" onclick="setType('event',this)">
+        <div class="type-dot" style="background:var(--purple)"></div> Event
+      </div>
+      <div class="type-item" data-type="data" onclick="setType('data',this)">
+        <div class="type-dot" style="background:var(--yellow)"></div> Data
+      </div>
+      <div class="type-item" data-type="state" onclick="setType('state',this)">
+        <div class="type-dot" style="background:var(--green)"></div> State
+      </div>
+      <div class="type-item" data-type="io" onclick="setType('io',this)">
+        <div class="type-dot" style="background:var(--cyan)"></div> I/O
+      </div>
+      <div class="type-item" data-type="core" onclick="setType('core',this)">
+        <div class="type-dot" style="background:var(--orange)"></div> Core
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="panel-title">Tips</div>
+    <div style="font-size:9px;color:var(--muted);line-height:1.7;padding:0 2px;">
+      <b style="color:var(--muted)">V</b> — Select mode<br>
+      <b style="color:var(--muted)">C</b> — Connect mode<br>
+      <b style="color:var(--muted)">N</b> — Add node<br>
+      <b style="color:var(--muted)">Del</b> — Delete selected<br>
+      <b style="color:var(--muted)">D</b> — Duplicate<br>
+      <b style="color:var(--muted)">Scroll</b> — Zoom in/out<br>
+      <b style="color:var(--muted)">Space+drag</b> — Pan<br>
+      <b style="color:var(--muted)">Dbl-click</b> — Edit label<br>
+      <b style="color:var(--muted)">Right-click</b> — Context menu
+    </div>
+  </div>
+</div>
+
+<!-- CANVAS -->
+<div id="canvas-wrap">
+  <div id="canvas">
+    <svg id="svg-layer" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4a6278"/>
+        </marker>
+        <marker id="arrowhead-cyan" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#39d0d8"/>
+        </marker>
+        <marker id="arrowhead-red" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#f85149"/>
+        </marker>
+      </defs>
+      <g id="edges-group"></g>
+      <line id="draw-line" x1="0" y1="0" x2="0" y2="0" stroke="#39d0d8" stroke-width="1.5" stroke-dasharray="6,4" display="none" marker-end="url(#arrowhead-cyan)"/>
+    </svg>
+  </div>
+</div>
+
+<!-- CONTEXT MENU -->
+<div id="ctx-menu">
+  <div class="ctx-item" onclick="ctxAddNode()"><span>＋</span> Add Node Here</div>
+  <div class="ctx-item" onclick="ctxDuplicate()"><span>⧉</span> Duplicate</div>
+  <div class="ctx-item" onclick="ctxEditLabel()"><span>✏</span> Edit Label</div>
+  <div class="ctx-item" onclick="ctxChangeColor()"><span>◉</span> Change Color</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item danger" onclick="ctxDelete()"><span>⌫</span> Delete</div>
+</div>
+
+<!-- STATUS BAR -->
+<div id="statusbar">
+  <span id="st-tool">● SELECT</span>
+  <span id="st-nodes">0 nodes</span>
+  <span id="st-edges">0 edges</span>
+  <span id="st-zoom">100%</span>
+  <span id="st-sel"></span>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════
+const COLORS = {
+  blue:   {hex:'#58a6ff', bg:'rgba(88,166,255,0.1)',  border:'rgba(88,166,255,0.35)'},
+  cyan:   {hex:'#39d0d8', bg:'rgba(57,208,216,0.1)',  border:'rgba(57,208,216,0.35)'},
+  green:  {hex:'#3fb950', bg:'rgba(63,185,80,0.1)',   border:'rgba(63,185,80,0.35)'},
+  yellow: {hex:'#d29922', bg:'rgba(210,153,34,0.1)',  border:'rgba(210,153,34,0.35)'},
+  orange: {hex:'#f78166', bg:'rgba(247,129,102,0.1)', border:'rgba(247,129,102,0.35)'},
+  purple: {hex:'#bc8cff', bg:'rgba(188,140,255,0.1)', border:'rgba(188,140,255,0.35)'},
+  red:    {hex:'#f85149', bg:'rgba(248,81,73,0.1)',   border:'rgba(248,81,73,0.35)'},
+  teal:   {hex:'#2ea6a6', bg:'rgba(46,166,166,0.1)',  border:'rgba(46,166,166,0.35)'},
+  ghost:  {hex:'#4a6278', bg:'rgba(74,98,120,0.08)',  border:'rgba(74,98,120,0.25)'},
+};
+
+let nodes = {};      // id → {id,x,y,label,color,type,subs}
+let edges = [];      // {id,from,to,label}
+let selected = new Set();
+let tool = 'select';
+let currentColor = 'blue';
+let currentType = 'module';
+let zoom = 1;
+let panX = 0, panY = 0;
+let dragging = null, dragOffX = 0, dragOffY = 0;
+let isPanning = false, spaceDown = false, panStartX = 0, panStartY = 0, panStartPX = 0, panStartPY = 0;
+let connectStart = null;
+let ctxTarget = null;
+let ctxPos = {x:0,y:0};
+let edgeIdCounter = 0;
+let nodeIdCounter = 0;
+
+const canvas = document.getElementById('canvas');
+const svgLayer = document.getElementById('svg-layer');
+const edgesGroup = document.getElementById('edges-group');
+const drawLine = document.getElementById('draw-line');
+const ctxMenu = document.getElementById('ctx-menu');
+const canvasWrap = document.getElementById('canvas-wrap');
+
+// ═══════════════════════════════════════
+//  INITIAL DATA — PowerHub Architecture
+// ═══════════════════════════════════════
+const INITIAL_NODES = [
+  // INPUTS
+  {id:'n1', x:60,  y:80,  label:'Google Calendar', color:'blue', type:'io', subs:['Event Source','Recurring Events']},
+  {id:'n2', x:240, y:80,  label:'Gmail Parser',    color:'yellow',type:'io', subs:['Inbox Watcher','Renewal Detector']},
+  {id:'n3', x:420, y:80,  label:'Manual Input / UI',color:'blue',type:'io', subs:['Dashboard','Mobile App']},
+  {id:'n4', x:600, y:80,  label:'ESP32 Sensors',   color:'green',type:'io', subs:['Motion Sensor','MQTT Publish']},
+  {id:'n5', x:790, y:80,  label:'Network Scanner', color:'orange',type:'io',subs:['Router Ping','MAC Watcher']},
+
+  // ENGINES
+  {id:'n10',x:60,  y:280, label:'Task Engine',     color:'blue', type:'module', subs:['Task Creator','Priority Ranker','Recurrence Engine','Calendar Sync','Status Tracker']},
+  {id:'n11',x:280, y:280, label:'Health Engine',   color:'green',type:'module', subs:['Sleep Tracker','Weight Logger','BMI Calculator','Habit Tracker','Energy Mode Evaluator']},
+  {id:'n12',x:510, y:280, label:'Finance Engine',  color:'yellow',type:'module',subs:['Expense Logger','Income Tracker','Renewal Forecast','Subscription DB','Invoice Generator']},
+  {id:'n13',x:740, y:280, label:'CCTV Engine',     color:'red',  type:'module', subs:['Stream Manager','RTSP Proxy','Motion Detector','Camera Health Monitor','Alert Dispatcher']},
+  {id:'n14',x:970, y:280, label:'Environment OS',  color:'cyan', type:'module', subs:['Network Monitor','Device Discovery','Power Monitor','Switch Controller','Plex Monitor']},
+
+  // EVENT BUS
+  {id:'n20',x:60,  y:530, label:'TASK_CREATED',    color:'purple',type:'event',subs:[]},
+  {id:'n21',x:190, y:530, label:'TASK_STARTED',    color:'purple',type:'event',subs:[]},
+  {id:'n22',x:320, y:530, label:'TASK_COMPLETED',  color:'purple',type:'event',subs:[]},
+  {id:'n23',x:460, y:530, label:'MEETING_STARTED', color:'purple',type:'event',subs:[]},
+  {id:'n24',x:600, y:530, label:'MEETING_ENDED',   color:'purple',type:'event',subs:[]},
+  {id:'n25',x:740, y:530, label:'CAMERA_OFFLINE',  color:'red',  type:'event',subs:[]},
+  {id:'n26',x:860, y:530, label:'THREAT_TRIGGERED',color:'red',  type:'event',subs:[]},
+  {id:'n27',x:60,  y:600, label:'INTERNET_DOWN',   color:'orange',type:'event',subs:[]},
+  {id:'n28',x:200, y:600, label:'DEVICE_UNKNOWN_JOINED',color:'red',type:'event',subs:[]},
+  {id:'n29',x:390, y:600, label:'RENEWAL_DETECTED',color:'yellow',type:'event',subs:[]},
+  {id:'n30',x:540, y:600, label:'SLEEP_LOW',       color:'green', type:'event',subs:[]},
+  {id:'n31',x:650, y:600, label:'WEIGHT_UPDATED',  color:'green', type:'event',subs:[]},
+  {id:'n32',x:770, y:600, label:'MODE_CHANGED',    color:'cyan',  type:'event',subs:[]},
+
+  // POWERHUB CORE
+  {id:'n40',x:60,  y:760, label:'API Layer',           color:'cyan',  type:'core',subs:['REST Endpoints','WebSocket Server','Auth Middleware']},
+  {id:'n41',x:240, y:760, label:'Local Database',       color:'blue',  type:'core',subs:['Tasks DB','Health DB','Finance DB','CCTV Metadata']},
+  {id:'n42',x:420, y:760, label:'Event Processor',      color:'purple',type:'core',subs:['Event Queue','Event Router','Subscriber Registry']},
+  {id:'n43',x:600, y:760, label:'Automation Rules Engine',color:'yellow',type:'core',subs:['Rule Parser','Condition Evaluator','Action Dispatcher']},
+  {id:'n44',x:790, y:760, label:'MQTT Broker',          color:'green', type:'core',subs:['Topic Router','Device Registry','QoS Manager']},
+  {id:'n45',x:970, y:760, label:'RTSP Proxy',           color:'red',   type:'core',subs:['Stream Aggregator','Transcoder','HLS Output']},
+  {id:'n46',x:60,  y:920, label:'Scheduler (Cron)',     color:'teal',  type:'core',subs:['Job Registry','Cron Parser','Alarm Dispatcher']},
+  {id:'n47',x:250, y:920, label:'Notification Dispatcher',color:'orange',type:'core',subs:['Alert Router','Push Notif','Email Sender']},
+
+  // LED SYSTEM
+  {id:'n50',x:600, y:920, label:'LED Controller',       color:'green', type:'module',subs:['WS2812B Driver','Brightness Control','Color Mixer']},
+  {id:'n51',x:790, y:920, label:'Progress Engine',      color:'green', type:'module',subs:['Task Progress Bar','Meeting Timer']},
+  {id:'n52',x:970, y:920, label:'Alert Pattern Engine', color:'red',   type:'module',subs:['Red Flash (Threat)','Orange Pulse (Internet)']},
+
+  // MODES
+  {id:'n60',x:60,  y:1090,label:'Guest Mode',           color:'blue',  type:'state',subs:['Hide Health','Hide Finance','Mask Notifications']},
+  {id:'n61',x:280, y:1090,label:'Threat Mode',          color:'red',   type:'state',subs:['Force CCTV Fullscreen','Alert Dispatch','LED Red Flash','Network Lock (P2)']},
+  {id:'n62',x:510, y:1090,label:'Low Energy Mode',      color:'green', type:'state',subs:['Limit Task Visibility','Disable Non-Critical Alerts']},
+
+  // OUTPUTS
+  {id:'n70',x:740, y:1090,label:'Dashboard UI',         color:'green', type:'io',subs:['Task Widget','Health Widget','Finance Widget','CCTV Player']},
+  {id:'n71',x:940, y:1090,label:'Alerts & Notifications',color:'orange',type:'io',subs:['Push','In-App Toast','Email','Sound Alarm']},
+];
+
+const INITIAL_EDGES = [
+  // inputs → engines
+  {from:'n1',to:'n10',label:'Calendar Events'},{from:'n2',to:'n12',label:'Renewal Data'},
+  {from:'n3',to:'n10',label:''},{from:'n3',to:'n11',label:''},{from:'n3',to:'n12',label:''},
+  {from:'n4',to:'n44',label:'MQTT'},{from:'n5',to:'n14',label:'Network Data'},
+  // engines → events
+  {from:'n10',to:'n20',label:''},{from:'n10',to:'n21',label:''},{from:'n10',to:'n22',label:''},{from:'n10',to:'n23',label:''},{from:'n10',to:'n24',label:''},
+  {from:'n11',to:'n30',label:''},{from:'n11',to:'n31',label:''},
+  {from:'n12',to:'n29',label:''},
+  {from:'n13',to:'n25',label:''},{from:'n13',to:'n26',label:''},
+  {from:'n14',to:'n27',label:''},{from:'n14',to:'n28',label:''},
+  // events → powerhub
+  {from:'n20',to:'n42',label:''},{from:'n21',to:'n42',label:''},{from:'n22',to:'n42',label:''},
+  {from:'n23',to:'n42',label:''},{from:'n24',to:'n42',label:''},{from:'n25',to:'n47',label:'Alert'},
+  {from:'n26',to:'n61',label:'Activate'},{from:'n27',to:'n52',label:'Pulse'},
+  {from:'n28',to:'n61',label:'Activate'},{from:'n28',to:'n47',label:'Notify'},
+  {from:'n29',to:'n47',label:'Renewal Alert'},{from:'n30',to:'n62',label:'Activate'},
+  {from:'n31',to:'n70',label:'Refresh'},
+  // powerhub internal
+  {from:'n42',to:'n43',label:''},{from:'n42',to:'n47',label:''},{from:'n43',to:'n44',label:''},
+  {from:'n44',to:'n50',label:'MQTT'},{from:'n45',to:'n70',label:'Stream'},
+  {from:'n46',to:'n11',label:'Alarm'},{from:'n46',to:'n12',label:'Check'},
+  // LED
+  {from:'n21',to:'n51',label:'Progress'},{from:'n23',to:'n51',label:'Timer'},
+  {from:'n26',to:'n52',label:'Alert'},{from:'n50',to:'n51',label:''},{from:'n50',to:'n52',label:''},
+  // modes → outputs
+  {from:'n61',to:'n13',label:'Force Fullscreen'},{from:'n62',to:'n70',label:'Filter'},
+  {from:'n40',to:'n70',label:'API'},{from:'n47',to:'n71',label:'Dispatch'},
+];
+
+// ═══════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════
+function init() {
+  INITIAL_NODES.forEach(n => createNode(n));
+  INITIAL_EDGES.forEach(e => createEdge(e.from, e.to, e.label||''));
+  applyTransform();
+  updateStatus();
+}
+
+// ═══════════════════════════════════════
+//  NODE CREATION
+// ═══════════════════════════════════════
+function createNode({id, x, y, label, color, type, subs}) {
+  id = id || ('node_' + (++nodeIdCounter));
+  color = color || currentColor;
+  type = type || currentType;
+  subs = subs || [];
+
+  const c = COLORS[color] || COLORS.blue;
+  const el = document.createElement('div');
+  el.className = 'node';
+  el.id = id;
+  el.style.cssText = `left:${x}px;top:${y}px;background:${c.bg};border-color:${c.border};min-width:160px;`;
+
+  const typeBadge = {module:'MOD',event:'EVT',data:'DAT',state:'STA',io:'I/O',core:'CORE'}[type]||'MOD';
+  const badgeStyle = `background:${c.bg};color:${c.hex};border:1px solid ${c.border};`;
+
+  el.innerHTML = `
+    <div class="node-actions">
+      <button class="node-btn" onclick="duplicateNodeById('${id}')" title="Duplicate">⧉</button>
+      <button class="node-btn del" onclick="deleteNodeById('${id}')" title="Delete">✕</button>
+    </div>
+    <div class="node-header" style="background:${c.bg}30;">
+      <div class="node-color-bar" style="background:${c.hex};"></div>
+      <div class="node-label" contenteditable="true" spellcheck="false"
+        onblur="updateNodeLabel('${id}',this.textContent)"
+        ondblclick="this.focus()">${label}</div>
+      <div class="node-type-badge" style="${badgeStyle}">${typeBadge}</div>
+    </div>
+    <div class="node-body" id="body_${id}">
+      ${subs.map((s,i)=>`<div class="node-sub" contenteditable="true" spellcheck="false"
+        data-placeholder="sub-node..." 
+        onblur="updateNodeSub('${id}',${i},this.textContent)">${s}</div>`).join('')}
+      <div class="node-sub" contenteditable="true" spellcheck="false"
+        data-placeholder="+ add sub-node..."
+        onfocus="this.dataset.new='1'"
+        onblur="addSubNode('${id}',this)"></div>
+    </div>
+    <div class="port in" data-node="${id}" data-port="in"></div>
+    <div class="port out" data-node="${id}" data-port="out"></div>
+  `;
+
+  el.addEventListener('mousedown', onNodeMouseDown);
+  el.addEventListener('contextmenu', onNodeRightClick);
+
+  canvas.appendChild(el);
+  nodes[id] = {id, x, y, label, color, type, subs, el};
+  return id;
+}
+
+function updateNodeLabel(id, txt) {
+  if(nodes[id]) nodes[id].label = txt.trim();
+}
+
+function updateNodeSub(id, idx, txt) {
+  if(nodes[id]) nodes[id].subs[idx] = txt.trim();
+}
+
+function addSubNode(id, el) {
+  const txt = el.textContent.trim();
+  if(txt && el.dataset.new) {
+    if(nodes[id]) nodes[id].subs.push(txt);
+    const body = document.getElementById('body_'+id);
+    const idx = nodes[id].subs.length-1;
+    const sub = document.createElement('div');
+    sub.className = 'node-sub';
+    sub.contentEditable = 'true';
+    sub.spellcheck = false;
+    sub.dataset.placeholder = 'sub-node...';
+    sub.textContent = txt;
+    sub.addEventListener('blur', ()=>updateNodeSub(id, idx, sub.textContent));
+    body.insertBefore(sub, el);
+    el.textContent = '';
+    delete el.dataset.new;
+  }
+}
+
+// ═══════════════════════════════════════
+//  EDGE CREATION
+// ═══════════════════════════════════════
+function createEdge(fromId, toId, label) {
+  const id = 'edge_' + (++edgeIdCounter);
+  edges.push({id, from:fromId, to:toId, label:label||''});
+  renderEdge({id, from:fromId, to:toId, label:label||''});
+  return id;
+}
+
+function renderEdge(edge) {
+  const fromEl = document.getElementById(edge.from);
+  const toEl   = document.getElementById(edge.to);
+  if(!fromEl || !toEl) return;
+
+  const fr = nodeRect(edge.from);
+  const tr = nodeRect(edge.to);
+  const x1 = fr.x + fr.w, y1 = fr.y + fr.h/2;
+  const x2 = tr.x,        y2 = tr.y + tr.h/2;
+  const cx1 = x1 + Math.abs(x2-x1)*0.5, cy1 = y1;
+  const cx2 = x2 - Math.abs(x2-x1)*0.5, cy2 = y2;
+
+  const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+  g.dataset.edgeId = edge.id;
+
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d',`M${x1},${y1} C${cx1},${cy1} ${cx2},${cy2} ${x2},${y2}`);
+  path.setAttribute('stroke','#2e4050');
+  path.setAttribute('stroke-width','1.5');
+  path.setAttribute('fill','none');
+  path.setAttribute('marker-end','url(#arrowhead)');
+  path.style.cursor='pointer';
+  path.addEventListener('click',()=>selectEdge(edge.id,path));
+  path.addEventListener('mouseenter',()=>{ path.setAttribute('stroke','#4a6278'); });
+  path.addEventListener('mouseleave',()=>{ if(!path.classList.contains('sel')) path.setAttribute('stroke','#2e4050'); });
+
+  g.appendChild(path);
+
+  if(edge.label) {
+    const mx = (x1+x2)/2, my = (y1+y2)/2 - 12;
+    const fo = document.createElementNS('http://www.w3.org/2000/svg','foreignObject');
+    fo.setAttribute('x', mx-40); fo.setAttribute('y', my-10);
+    fo.setAttribute('width','80'); fo.setAttribute('height','20');
+    const ediv = document.createElement('div');
+    ediv.className='edge-label';
+    ediv.contentEditable='true';
+    ediv.spellcheck=false;
+    ediv.textContent=edge.label;
+    ediv.addEventListener('blur',()=>{
+      const e = edges.find(e=>e.id===edge.id);
+      if(e) e.label = ediv.textContent;
+    });
+    fo.appendChild(ediv);
+    g.appendChild(fo);
+  }
+
+  edgesGroup.appendChild(g);
+}
+
+function selectEdge(id, path) {
+  document.querySelectorAll('[data-edge-id] path.sel').forEach(p=>{
+    p.classList.remove('sel');
+    p.setAttribute('stroke','#2e4050');
+  });
+  path.classList.add('sel');
+  path.setAttribute('stroke','#39d0d8');
+}
+
+function nodeRect(id) {
+  const n = nodes[id];
+  if(!n) return {x:0,y:0,w:160,h:60};
+  return {x: n.x, y: n.y, w: n.el.offsetWidth||160, h: n.el.offsetHeight||60};
+}
+
+function rerenderAllEdges() {
+  edgesGroup.innerHTML = '';
+  edges.forEach(e => renderEdge(e));
+}
+
+// ═══════════════════════════════════════
+//  NODE DRAG
+// ═══════════════════════════════════════
+function onNodeMouseDown(e) {
+  if(e.target.contentEditable==='true') return;
+  if(e.target.classList.contains('node-btn')) return;
+  if(e.target.classList.contains('port')) {
+    onPortMouseDown(e); return;
+  }
+  if(tool==='connect') return;
+
+  e.preventDefault();
+  e.stopPropagation();
+
+  const nodeEl = e.currentTarget;
+  const id = nodeEl.id;
+
+  if(!e.shiftKey) {
+    selected.forEach(sid=>{ if(nodes[sid]) nodes[sid].el.classList.remove('selected'); });
+    selected.clear();
+  }
+  selected.add(id);
+  nodeEl.classList.add('selected');
+
+  const rect = nodeEl.getBoundingClientRect();
+  dragOffX = (e.clientX - rect.left);
+  dragOffY = (e.clientY - rect.top);
+  dragging = id;
+  updateStatus();
+}
+
+// ═══════════════════════════════════════
+//  PORT / CONNECT
+// ═══════════════════════════════════════
+function onPortMouseDown(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  const port = e.target;
+  const nodeId = port.dataset.node;
+  if(tool==='connect' || port.dataset.port==='out') {
+    connectStart = nodeId;
+    const nr = nodeRect(nodeId);
+    const sx = nr.x + nr.w, sy = nr.y + nr.h/2;
+    drawLine.setAttribute('x1', sx); drawLine.setAttribute('y1', sy);
+    drawLine.setAttribute('x2', sx); drawLine.setAttribute('y2', sy);
+    drawLine.setAttribute('display','block');
+  }
+}
+
+// ═══════════════════════════════════════
+//  MOUSE MOVE / UP
+// ═══════════════════════════════════════
+canvasWrap.addEventListener('mousemove', e=>{
+  if(isPanning) {
+    panX = panStartPX + (e.clientX - panStartX);
+    panY = panStartPY + (e.clientY - panStartY);
+    applyTransform();
+    return;
+  }
+
+  if(dragging) {
+    const canvasRect = canvasWrap.getBoundingClientRect();
+    const nx = (e.clientX - canvasRect.left - panX) / zoom - dragOffX / zoom;
+    const ny = (e.clientY - canvasRect.top  - panY) / zoom - dragOffY / zoom;
+    const n = nodes[dragging];
+    n.x = Math.max(0,nx); n.y = Math.max(0,ny);
+    n.el.style.left = n.x+'px';
+    n.el.style.top  = n.y+'px';
+    rerenderAllEdges();
+    return;
+  }
+
+  if(connectStart !== null) {
+    const canvasRect = canvasWrap.getBoundingClientRect();
+    const mx = (e.clientX - canvasRect.left - panX) / zoom;
+    const my = (e.clientY - canvasRect.top  - panY) / zoom;
+    drawLine.setAttribute('x2', mx);
+    drawLine.setAttribute('y2', my);
+  }
+});
+
+canvasWrap.addEventListener('mouseup', e=>{
+  isPanning = false;
+
+  if(connectStart !== null) {
+    drawLine.setAttribute('display','none');
+    const target = e.target.closest('.node');
+    if(target && target.id !== connectStart) {
+      createEdge(connectStart, target.id, '');
+    }
+    connectStart = null;
+    return;
+  }
+
+  if(dragging) {
+    dragging = null;
+    return;
+  }
+
+  // click on empty — deselect
+  if(e.target === canvasWrap || e.target === canvas || e.target.id==='svg-layer') {
+    selected.forEach(sid=>{ if(nodes[sid]) nodes[sid].el.classList.remove('selected'); });
+    selected.clear();
+    updateStatus();
+  }
+});
+
+// Space + drag to pan
+document.addEventListener('keydown', e=>{
+  if(e.code==='Space' && !e.target.isContentEditable) {
+    e.preventDefault();
+    canvasWrap.style.cursor='grab';
+    spaceDown = true;
+  }
+  if(e.key==='Delete'||e.key==='Backspace') {
+    if(!e.target.isContentEditable) deleteSelected();
+  }
+  if(e.key==='v'||e.key==='V') { if(!e.target.isContentEditable) setTool('select'); }
+  if(e.key==='c'||e.key==='C') { if(!e.target.isContentEditable) setTool('connect'); }
+  if(e.key==='n'||e.key==='N') { if(!e.target.isContentEditable) addNodeAtCenter(); }
+  if(e.key==='d'||e.key==='D') { if(!e.target.isContentEditable) duplicateSelected(); }
+});
+document.addEventListener('keyup', e=>{
+  if(e.code==='Space') { canvasWrap.style.cursor='default'; spaceDown=false; isPanning=false; }
+});
+
+canvasWrap.addEventListener('mousedown', e=>{
+  if(spaceDown) {
+    isPanning=true;
+    panStartX=e.clientX; panStartY=e.clientY;
+    panStartPX=panX; panStartPY=panY;
+    canvasWrap.style.cursor='grabbing';
+  }
+});
+
+// ═══════════════════════════════════════
+//  ZOOM
+// ═══════════════════════════════════════
+canvasWrap.addEventListener('wheel', e=>{
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? -0.06 : 0.06;
+  const newZoom = Math.min(2.5, Math.max(0.15, zoom+delta));
+  const rect = canvasWrap.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  panX = mx - (mx - panX) * (newZoom/zoom);
+  panY = my - (my - panY) * (newZoom/zoom);
+  zoom = newZoom;
+  applyTransform();
+}, {passive:false});
+
+function zoomIn()  { zoom=Math.min(2.5,zoom+0.1); applyTransform(); }
+function zoomOut() { zoom=Math.max(0.15,zoom-0.1); applyTransform(); }
+
+function fitView() {
+  const nArr = Object.values(nodes);
+  if(!nArr.length) return;
+  const xs = nArr.map(n=>n.x), ys = nArr.map(n=>n.y);
+  const minX=Math.min(...xs)-40, minY=Math.min(...ys)-40;
+  const maxX=Math.max(...xs)+220, maxY=Math.max(...ys)+120;
+  const wr=canvasWrap.clientWidth, hr=canvasWrap.clientHeight;
+  zoom = Math.min(wr/(maxX-minX), hr/(maxY-minY), 1.2) * 0.9;
+  panX = -minX*zoom + (wr - (maxX-minX)*zoom)/2;
+  panY = -minY*zoom + (hr - (maxY-minY)*zoom)/2;
+  applyTransform();
+}
+
+function applyTransform() {
+  canvas.style.transform = `translate(${panX}px,${panY}px) scale(${zoom})`;
+  document.getElementById('st-zoom').textContent = Math.round(zoom*100)+'%';
+}
+
+// ═══════════════════════════════════════
+//  ADD / DELETE / DUPLICATE
+// ═══════════════════════════════════════
+function addNodeAtCenter() {
+  const rect = canvasWrap.getBoundingClientRect();
+  const cx = (rect.width/2 - panX) / zoom;
+  const cy = (rect.height/2 - panY) / zoom;
+  const id = createNode({x:cx-80, y:cy-40, label:'New Node', color:currentColor, type:currentType, subs:[]});
+  selected.forEach(sid=>{ if(nodes[sid]) nodes[sid].el.classList.remove('selected'); });
+  selected.clear();
+  selected.add(id);
+  nodes[id].el.classList.add('selected');
+  // Focus label
+  setTimeout(()=>{ const lbl=nodes[id].el.querySelector('.node-label'); if(lbl){lbl.focus();selectAll(lbl);} },50);
+  updateStatus();
+}
+
+function selectAll(el) {
+  const r=document.createRange(); r.selectNodeContents(el);
+  const s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+
+function deleteSelected() {
+  selected.forEach(id => deleteNodeById(id));
+  selected.clear();
+  updateStatus();
+}
+
+function deleteNodeById(id) {
+  if(!nodes[id]) return;
+  nodes[id].el.remove();
+  delete nodes[id];
+  edges = edges.filter(e=>e.from!==id && e.to!==id);
+  rerenderAllEdges();
+  selected.delete(id);
+  updateStatus();
+}
+
+function duplicateSelected() {
+  const newSel = new Set();
+  selected.forEach(id => { const nid = duplicateNodeById(id, 30, 30); if(nid) newSel.add(nid); });
+  selected.forEach(sid=>{ if(nodes[sid]) nodes[sid].el.classList.remove('selected'); });
+  selected.clear();
+  newSel.forEach(id=>{ selected.add(id); if(nodes[id]) nodes[id].el.classList.add('selected'); });
+  updateStatus();
+}
+
+function duplicateNodeById(id, offX=30, offY=30) {
+  const n = nodes[id]; if(!n) return null;
+  return createNode({x:n.x+offX, y:n.y+offY, label:n.label+' (copy)', color:n.color, type:n.type, subs:[...n.subs]});
+}
+
+// ═══════════════════════════════════════
+//  TOOL / COLOR / TYPE
+// ═══════════════════════════════════════
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('btn-'+t)?.classList.add('active');
+  canvasWrap.style.cursor = t==='connect' ? 'crosshair' : 'default';
+  document.getElementById('st-tool').textContent = '● '+t.toUpperCase();
+}
+
+function setColor(c, el) {
+  currentColor = c;
+  document.querySelectorAll('.color-chip').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');
+  // apply to selected nodes
+  selected.forEach(id=>{
+    if(!nodes[id]) return;
+    const col = COLORS[c]||COLORS.blue;
+    nodes[id].color = c;
+    nodes[id].el.style.background = col.bg;
+    nodes[id].el.style.borderColor = col.border;
+    const bar = nodes[id].el.querySelector('.node-color-bar');
+    if(bar) bar.style.background = col.hex;
+    const hdr = nodes[id].el.querySelector('.node-header');
+    if(hdr) hdr.style.background = col.bg+'30';
+    const badge = nodes[id].el.querySelector('.node-type-badge');
+    if(badge){ badge.style.color=col.hex; badge.style.background=col.bg; badge.style.borderColor=col.border; }
+  });
+}
+
+function setType(t, el) {
+  currentType = t;
+  document.querySelectorAll('.type-item').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');
+}
+
+// ═══════════════════════════════════════
+//  CONTEXT MENU
+// ═══════════════════════════════════════
+function onNodeRightClick(e) {
+  e.preventDefault();
+  ctxTarget = e.currentTarget.id;
+  showCtxMenu(e.clientX, e.clientY);
+}
+
+canvas.addEventListener('contextmenu', e=>{
+  if(e.target===canvas || e.target.id==='svg-layer') {
+    e.preventDefault();
+    ctxTarget = null;
+    ctxPos = {x:e.clientX, y:e.clientY};
+    showCtxMenu(e.clientX, e.clientY);
+  }
+});
+
+function showCtxMenu(x,y) {
+  ctxMenu.style.left=x+'px'; ctxMenu.style.top=y+'px'; ctxMenu.style.display='block';
+}
+document.addEventListener('click',()=>{ ctxMenu.style.display='none'; });
+
+function ctxAddNode() {
+  ctxPos = {x: parseInt(ctxMenu.style.left), y: parseInt(ctxMenu.style.top)};
+  const canvasRect = canvasWrap.getBoundingClientRect();
+  const cx = (ctxPos.x - canvasRect.left - panX)/zoom;
+  const cy = (ctxPos.y - canvasRect.top  - panY)/zoom;
+  const id = createNode({x:cx-80,y:cy-30,label:'New Node',color:currentColor,type:currentType,subs:[]});
+  setTimeout(()=>{ const lbl=nodes[id]?.el.querySelector('.node-label'); if(lbl){lbl.focus();selectAll(lbl);} },50);
+  updateStatus();
+}
+function ctxDuplicate() { if(ctxTarget) duplicateNodeById(ctxTarget); updateStatus(); }
+function ctxEditLabel() {
+  if(ctxTarget&&nodes[ctxTarget]) {
+    const lbl = nodes[ctxTarget].el.querySelector('.node-label');
+    if(lbl){lbl.focus();selectAll(lbl);}
+  }
+}
+function ctxChangeColor() {
+  if(ctxTarget&&nodes[ctxTarget]) { selected.add(ctxTarget); }
+}
+function ctxDelete() { if(ctxTarget) deleteNodeById(ctxTarget); updateStatus(); }
+
+// ═══════════════════════════════════════
+//  EXPORT / IMPORT
+// ═══════════════════════════════════════
+function exportJSON() {
+  const data = {
+    nodes: Object.values(nodes).map(n=>({id:n.id,x:n.x,y:n.y,label:n.label,color:n.color,type:n.type,subs:n.subs})),
+    edges: edges.map(e=>({from:e.from,to:e.to,label:e.label}))
+  };
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='powerhub-architecture.json'; a.click();
+}
+
+function importJSON() {
+  const input = document.createElement('input');
+  input.type='file'; input.accept='.json';
+  input.onchange = e=>{
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        clearAll(true);
+        data.nodes.forEach(n=>createNode(n));
+        data.edges.forEach(e=>createEdge(e.from,e.to,e.label||''));
+        fitView(); updateStatus();
+      } catch(err) { alert('Invalid JSON file'); }
+    };
+    reader.readAsText(file);
+  };
+  input.click();
+}
+
+function clearAll(silent) {
+  Object.keys(nodes).forEach(id=>{ if(nodes[id].el) nodes[id].el.remove(); });
+  nodes={}; edges=[]; edgesGroup.innerHTML=''; selected.clear();
+  nodeIdCounter=0; edgeIdCounter=0;
+  if(!silent) updateStatus();
+}
+
+// ═══════════════════════════════════════
+//  STATUS BAR
+// ═══════════════════════════════════════
+function updateStatus() {
+  document.getElementById('st-nodes').textContent = Object.keys(nodes).length + ' nodes';
+  document.getElementById('st-edges').textContent = edges.length + ' edges';
+  document.getElementById('st-sel').textContent = selected.size ? selected.size+' selected' : '';
+}
+
+// ═══════════════════════════════════════
+//  START
+// ═══════════════════════════════════════
+window.addEventListener('load', ()=>{
+  init();
+  setTimeout(()=>{ fitView(); updateStatus(); }, 100);
+});
+</script>
+</body>
+</html>
